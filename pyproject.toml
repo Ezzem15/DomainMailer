@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "domain-mailer"
+version = "0.1.0"
+description = "Clean, modern Windows desktop application specifically for selling domain names using cold email."
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+license = {text = "Proprietary"}
+authors = [
+    {name = "DomainMailer Team"}
+]
+keywords = ["domain", "sales", "cold-email", "outreach", "pyside6", "desktop"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Win32 (MS Windows)",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+    "PySide6>=6.8.0",
+    "SQLAlchemy>=2.0.30",
+    "keyring>=24.3.0",
+    "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.2.0",
+    "pytest-qt>=4.4.0",
+    "pytest-mock>=3.14.0",
+    "pyinstaller>=6.10.0",
+]
+
+[project.scripts]
+domain-mailer = "domain_mailer.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra -q"

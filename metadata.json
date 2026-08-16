@@ -1,0 +1,6 @@
+{
+  "name": "DomainMailer",
+  "description": "Clean, modern Windows desktop application specifically for selling domain names via cold email outreach.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
