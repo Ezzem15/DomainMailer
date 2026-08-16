@@ -1,6 +1,7 @@
-import { Lead, AISettings, PromptSettings, GeneralSettings } from '../types';
+import { Lead, Campaign, AISettings, PromptSettings, GeneralSettings } from '../types';
 
 const LEADS_KEY = 'domainmailer_leads';
+const CAMPAIGNS_KEY = 'domainmailer_campaigns';
 const AI_SETTINGS_KEY = 'domainmailer_ai_settings';
 const PROMPTS_KEY = 'domainmailer_prompts';
 const GENERAL_SETTINGS_KEY = 'domainmailer_general_settings';
@@ -103,5 +104,77 @@ export const storage = {
 
   saveGeneralSettings(settings: GeneralSettings) {
     localStorage.setItem(GENERAL_SETTINGS_KEY, JSON.stringify(settings));
+  },
+
+  getCampaigns(): Campaign[] {
+    try {
+      const data = localStorage.getItem(CAMPAIGNS_KEY);
+      if (!data) return [];
+      return JSON.parse(data);
+    } catch {
+      return [];
+    }
+  },
+
+  saveCampaigns(campaigns: Campaign[]) {
+    localStorage.setItem(CAMPAIGNS_KEY, JSON.stringify(campaigns));
+  },
+
+  getCampaignById(id: string): Campaign | undefined {
+    return this.getCampaigns().find((c) => c.id === id);
+  },
+
+  createCampaign(campaign: Omit<Campaign, 'id' | 'createdAt' | 'updatedAt'>): Campaign {
+    const campaigns = this.getCampaigns();
+    const newCamp: Campaign = {
+      ...campaign,
+      id: 'camp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    campaigns.unshift(newCamp);
+    this.saveCampaigns(campaigns);
+    return newCamp;
+  },
+
+  updateCampaign(id: string, updates: Partial<Campaign>): Campaign | undefined {
+    const campaigns = this.getCampaigns();
+    const index = campaigns.findIndex((c) => c.id === id);
+    if (index === -1) return undefined;
+
+    campaigns[index] = {
+      ...campaigns[index],
+      ...updates,
+      updatedAt: new Date().toISOString(),
+    };
+    this.saveCampaigns(campaigns);
+    return campaigns[index];
+  },
+
+  deleteCampaign(id: string): boolean {
+    const campaigns = this.getCampaigns();
+    const filtered = campaigns.filter((c) => c.id !== id);
+    if (filtered.length !== campaigns.length) {
+      this.saveCampaigns(filtered);
+      return true;
+    }
+    return false;
+  },
+
+  duplicateCampaign(id: string): Campaign | undefined {
+    const source = this.getCampaignById(id);
+    if (!source) return undefined;
+
+    const newCamp: Campaign = {
+      ...source,
+      id: 'camp_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5),
+      status: 'Draft',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    const campaigns = this.getCampaigns();
+    campaigns.unshift(newCamp);
+    this.saveCampaigns(campaigns);
+    return newCamp;
   },
 };

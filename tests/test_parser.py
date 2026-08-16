@@ -6,12 +6,42 @@ from domain_mailer.services.parser import (
     detect_csv_headers,
     parse_csv_content,
     normalize_email,
+    normalize_domain,
+    validate_price,
 )
 
 class TestParser(unittest.TestCase):
     def test_normalize_email(self):
         self.assertEqual(normalize_email("  User@Example.COM  "), "user@example.com")
         self.assertEqual(normalize_email(""), "")
+
+    def test_normalize_domain(self):
+        self.assertEqual(normalize_domain("https://ExampleDomain.com/"), "exampledomain.com")
+        self.assertEqual(normalize_domain("www.ExampleDomain.com"), "exampledomain.com")
+        self.assertEqual(normalize_domain("http://www.ExampleDomain.com/path?test=1"), "exampledomain.com")
+        self.assertEqual(normalize_domain("   AIStartup.io  "), "aistartup.io")
+        self.assertEqual(normalize_domain(""), "")
+
+    def test_validate_price(self):
+        valid, price, err = validate_price("499")
+        self.assertTrue(valid)
+        self.assertEqual(price, 499)
+
+        valid, price, err = validate_price("$1,250")
+        self.assertTrue(valid)
+        self.assertEqual(price, 1250)
+
+        valid, price, err = validate_price("-50")
+        self.assertFalse(valid)
+        self.assertIn("greater than 0", err)
+
+        valid, price, err = validate_price("abc")
+        self.assertFalse(valid)
+        self.assertIn("valid numeric price", err)
+
+        valid, price, err = validate_price("")
+        self.assertFalse(valid)
+        self.assertIn("required", err)
 
     def test_parse_pasted_single_emails(self):
         text = """

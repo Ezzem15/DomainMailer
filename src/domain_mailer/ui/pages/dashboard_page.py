@@ -1,4 +1,4 @@
-"""Dashboard page for DomainMailer (Campaign-oriented empty state)."""
+"""Dashboard page for DomainMailer (Phase 2 real campaign cards & overview)."""
 
 from __future__ import annotations
 from PySide6.QtCore import Signal, Qt
@@ -6,15 +6,21 @@ from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
+    QGridLayout,
     QLabel,
     QPushButton,
     QFrame,
+    QScrollArea,
     QSpacerItem,
     QSizePolicy,
 )
+from domain_mailer.services.campaign_service import CampaignService
+from domain_mailer.ui.pages.campaigns_page import CampaignCard
 
 class DashboardPage(QWidget):
     create_campaign_requested = Signal()
+    edit_campaign_requested = Signal(int)
+    open_campaign_requested = Signal(int)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -30,7 +36,7 @@ class DashboardPage(QWidget):
         title_box = QVBoxLayout()
         title = QLabel("Dashboard")
         title.setProperty("class", "page-title")
-        subtitle = QLabel("Overview of your domain outreach campaigns")
+        subtitle = QLabel("Overview of your active domain sales campaigns")
         subtitle.setProperty("class", "page-subtitle")
         title_box.addWidget(title)
         title_box.addWidget(subtitle)
@@ -45,10 +51,23 @@ class DashboardPage(QWidget):
 
         layout.addLayout(header_layout)
 
+        # Scrollable container for cards
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setStyleSheet("QScrollArea { border: none; background: transparent; }")
+
+        self.cards_widget = QWidget()
+        self.cards_layout = QGridLayout(self.cards_widget)
+        self.cards_layout.setContentsMargins(0, 0, 0, 0)
+        self.cards_layout.setSpacing(20)
+        self.scroll_area.setWidget(self.cards_widget)
+
+        layout.addWidget(self.scroll_area)
+
         # Campaign Area Empty State Card
-        empty_card = QFrame()
-        empty_card.setProperty("class", "card")
-        empty_layout = QVBoxLayout(empty_card)
+        self.empty_card = QFrame()
+        self.empty_card.setProperty("class", "card")
+        empty_layout = QVBoxLayout(self.empty_card)
         empty_layout.setContentsMargins(40, 60, 40, 60)
         empty_layout.setAlignment(Qt.AlignCenter)
         empty_layout.setSpacing(12)
@@ -74,5 +93,49 @@ class DashboardPage(QWidget):
         cta_btn.clicked.connect(self.create_campaign_requested.emit)
         empty_layout.addWidget(cta_btn, alignment=Qt.AlignCenter)
 
-        layout.addWidget(empty_card)
-        layout.addSpacerItem(QSpacerItem(20, 40, QSizePolicy.Minimum, QSizePolicy.Expanding))
+        layout.addWidget(self.empty_card)
+        self.refresh_dashboard()
+
+    def refresh_dashboard(self):
+        while self.cards_layout.count():
+            item = self.cards_layout.takeAt(0)
+            if item.widget():
+                item.widget().deleteLater()
+
+        campaigns = CampaignService.list_campaigns()
+        if not campaigns:
+            self.empty_card.show()
+            self.scroll_area.hide()
+            return
+
+        self.empty_card.hide()
+        self.scroll_area.show()
+
+        cols = 2
+        for idx, camp in enumerate(campaigns):
+            lead_count = CampaignService.get_campaign_lead_count(camp.id)
+            card = CampaignCard(camp, lead_count)
+            card.open_requested.connect(self.open_campaign_requested.emit)
+            card.edit_requested.connect(self.edit_campaign_requested.emit)
+            card.duplicate_requested.connect(lambda cid: (CampaignService.duplicate_campaign(cid), self.refresh_dashboard()))
+            card.delete_requested.connect(self._handle_delete)
+
+            row = idx // cols
+            col = idx % cols
+            self.cards_layout.addWidget(card, row, col)
+
+    def _handle_delete(self, campaign_id: int):
+        from PySide6.QtWidgets import QMessageBox
+        msg_box = QMessageBox(self)
+        msg_box.setWindowTitle("Delete Campaign")
+        msg_box.setText("Delete this campaign?")
+        msg_box.setInformativeText("Your leads will not be deleted.")
+        msg_box.setStandardButtons(QMessageBox.Cancel | QMessageBox.Yes)
+        msg_box.button(QMessageBox.Yes).setText("Delete")
+        msg_box.setDefaultButton(QMessageBox.Cancel)
+        msg_box.setIcon(QMessageBox.Warning)
+
+        if msg_box.exec() == QMessageBox.Yes:
+            CampaignService.delete_campaign(campaign_id)
+            self.refresh_dashboard()
+

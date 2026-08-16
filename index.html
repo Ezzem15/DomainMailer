@@ -1,12 +1,33 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <script>
+      // Ensure window.fetch is writable for platform interceptors and scripts
+      try {
+        const nativeFetch = window.fetch;
+        if (nativeFetch) {
+          let currentFetch = nativeFetch;
+          Object.defineProperty(window, 'fetch', {
+            get() {
+              return currentFetch;
+            },
+            set(newFetch) {
+              currentFetch = newFetch;
+            },
+            configurable: true,
+            enumerable: true,
+          });
+        }
+      } catch (e) {
+        console.warn('Fetch setter patch failed:', e);
+      }
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>My Google AI Studio App</title>
-    <meta name="description" content="An application built with Google AI Studio." />
-    <meta property="og:title" content="My Google AI Studio App" />
-    <meta property="og:description" content="An application built with Google AI Studio." />
+    <title>DomainMailer</title>
+    <meta name="description" content="Cold email outreach application for selling domain names." />
+    <meta property="og:title" content="DomainMailer" />
+    <meta property="og:description" content="Cold email outreach application for selling domain names." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
   </head>

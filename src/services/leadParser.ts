@@ -225,3 +225,30 @@ export const parseCsvText = (
     errors,
   };
 };
+
+export const normalizeDomain = (domain: string): string => {
+  if (!domain) return '';
+  let d = domain.trim().toLowerCase();
+  d = d.replace(/^https?:\/\//, '');
+  d = d.replace(/^www\./, '');
+  d = d.split('/')[0].split('?')[0].split('#')[0];
+  return d.trim();
+};
+
+export const validatePrice = (price: string | number): { isValid: boolean; value: number | null; error?: string } => {
+  if (price === undefined || price === null || price === '') {
+    return { isValid: false, value: null, error: 'Price is required' };
+  }
+  let clean = String(price).trim();
+  clean = clean.replace(/^\$/, '').replace(/,/g, '').trim();
+
+  const num = Number(clean);
+  if (isNaN(num)) {
+    return { isValid: false, value: null, error: 'Price must be a valid number' };
+  }
+  if (num <= 0) {
+    return { isValid: false, value: null, error: 'Price must be greater than $0' };
+  }
+  return { isValid: true, value: Math.round(num) };
+};
+

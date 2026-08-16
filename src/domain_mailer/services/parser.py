@@ -21,6 +21,54 @@ def is_valid_email(email: str) -> bool:
         return False
     return bool(EMAIL_REGEX.match(normalize_email(email)))
 
+def normalize_domain(domain: str) -> str:
+    """
+    Normalize raw domain input to clean lowercase domain.
+    Strips whitespace, protocols (http://, https://), leading www., trailing paths/slashes/queries.
+    Examples:
+      'https://ExampleDomain.com/' -> 'exampledomain.com'
+      'www.ExampleDomain.com' -> 'exampledomain.com'
+    """
+    if not domain:
+        return ""
+    d = domain.strip().lower()
+    # Strip protocol
+    if d.startswith("http://"):
+        d = d[7:]
+    elif d.startswith("https://"):
+        d = d[8:]
+    # Strip leading www.
+    if d.startswith("www."):
+        d = d[4:]
+    # Strip path, query, hash or trailing slash
+    d = re.split(r"[/\\?#]", d, maxsplit=1)[0]
+    return d.strip()
+
+def validate_price(price: int | float | str) -> tuple[bool, Optional[int], Optional[str]]:
+    """
+    Validate asking price (must be a positive integer in USD).
+    Returns (is_valid, parsed_price, error_message).
+    """
+    if price is None:
+        return False, None, "Asking price is required."
+
+    if isinstance(price, str):
+        clean_str = price.strip().lstrip("$").replace(",", "").strip()
+        if not clean_str:
+            return False, None, "Asking price is required."
+        try:
+            val = float(clean_str)
+        except ValueError:
+            return False, None, "Please enter a valid numeric price."
+    else:
+        val = float(price)
+
+    if val <= 0:
+        return False, None, "Asking price must be greater than 0."
+
+    int_val = int(round(val))
+    return True, int_val, None
+
 @dataclass
 class ParsedLead:
     email: str

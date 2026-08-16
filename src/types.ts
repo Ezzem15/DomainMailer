@@ -18,6 +18,25 @@ export interface Lead {
   createdAt: string;
 }
 
+export type CampaignStatus =
+  | 'Draft'
+  | 'Ready'
+  | 'Running'
+  | 'Paused'
+  | 'Completed'
+  | 'Stopped';
+
+export interface Campaign {
+  id: string;
+  domainName: string;
+  askingPrice: number;
+  status: CampaignStatus;
+  currentStep: number;
+  leadIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AISettings {
   baseUrl: string;
   apiKey: string;
@@ -40,3 +59,4 @@ export interface GeneralSettings {
 }
 
 export type NavPage = 'dashboard' | 'new-campaign' | 'campaigns' | 'leads' | 'settings';
+

@@ -56,13 +56,33 @@ class MainWindow(QMainWindow):
 
         # Signal connections
         self.sidebar.page_changed.connect(self._handle_nav_change)
-        self.dashboard_page.create_campaign_requested.connect(lambda: self.sidebar.set_active_page(1))
-        self.campaigns_page.create_campaign_requested.connect(lambda: self.sidebar.set_active_page(1))
-        self.new_campaign_page.campaign_cancelled.connect(lambda: self.sidebar.set_active_page(0))
+        self.dashboard_page.create_campaign_requested.connect(self._start_new_campaign)
+        self.dashboard_page.edit_campaign_requested.connect(self._edit_campaign)
+        self.dashboard_page.open_campaign_requested.connect(self._edit_campaign)
+
+        self.campaigns_page.create_campaign_requested.connect(self._start_new_campaign)
+        self.campaigns_page.edit_campaign_requested.connect(self._edit_campaign)
+        self.campaigns_page.open_campaign_requested.connect(self._edit_campaign)
+
+        self.new_campaign_page.campaign_cancelled.connect(lambda: self.sidebar.set_active_page(2))
+
+    def _start_new_campaign(self):
+        self.new_campaign_page.reset_form()
+        self.sidebar.set_active_page(1)
+
+    def _edit_campaign(self, campaign_id: int):
+        self.new_campaign_page.load_campaign(campaign_id)
+        self.sidebar.set_active_page(1)
 
     def _handle_nav_change(self, index: int):
         self.stack.setCurrentIndex(index)
-        if index == 3:  # Leads page
+        if index == 0:  # Dashboard
+            self.dashboard_page.refresh_dashboard()
+        elif index == 1:  # New Campaign
+            pass
+        elif index == 2:  # Campaigns page
+            self.campaigns_page.refresh_campaigns()
+        elif index == 3:  # Leads page
             self.leads_page.refresh_leads()
         elif index == 4:  # Settings page
             self.settings_page.load_settings()
