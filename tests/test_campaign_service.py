@@ -158,5 +158,180 @@ class TestCampaignService(unittest.TestCase):
         self.assertIsNotNone(global_lead)
         self.assertEqual(global_lead.email, "permanent@lead.com")
 
+    def test_ensure_default_steps_and_save_step(self):
+        camp = CampaignService.create_campaign(domain_name="emailsteps.com", asking_price=750, db_path=self.db_path)
+        
+        # Ensures 5 default empty steps
+        steps = CampaignService.ensure_default_steps(camp.id, db_path=self.db_path)
+        self.assertEqual(len(steps), 5)
+        self.assertEqual(steps[0].step_number, 1)
+        self.assertEqual(steps[0].step_type, "Initial")
+        self.assertEqual(steps[1].step_type, "FollowUp")
+
+        # Save single step updates
+        updated_step = CampaignService.save_campaign_step(
+            campaign_id=camp.id,
+            step_number=1,
+            subject="Interested in emailsteps.com?",
+            body="Hi {{first_name}}, I noticed your brand...",
+            timing_mode="After",
+            delay_value=0,
+            delay_unit="Days",
+            db_path=self.db_path,
+        )
+        self.assertEqual(updated_step.subject, "Interested in emailsteps.com?")
+        self.assertEqual(updated_step.body, "Hi {{first_name}}, I noticed your brand...")
+
+        # Re-fetch steps from DB
+        fetched = CampaignService.get_campaign_steps(camp.id, db_path=self.db_path)
+        self.assertEqual(len(fetched), 5)
+        self.assertEqual(fetched[0].subject, "Interested in emailsteps.com?")
+
+    def test_save_all_campaign_steps(self):
+        camp = CampaignService.create_campaign(domain_name="multisteps.com", asking_price=1500, db_path=self.db_path)
+        steps_data = [
+            {"step_number": 1, "step_type": "Initial", "subject": "Subj 1", "body": "Body 1"},
+            {"step_number": 2, "step_type": "FollowUp", "subject": "Subj 2", "body": "Body 2", "delay_value": 3, "delay_unit": "Days"},
+            {"step_number": 3, "step_type": "FollowUp", "subject": "Subj 3", "body": "Body 3", "delay_value": 5, "delay_unit": "Days"},
+            {"step_number": 4, "step_type": "FollowUp", "subject": "Subj 4", "body": "Body 4", "delay_value": 7, "delay_unit": "Days"},
+            {"step_number": 5, "step_type": "FollowUp", "subject": "Subj 5", "body": "Body 5", "delay_value": 10, "delay_unit": "Days"},
+        ]
+        saved = CampaignService.save_all_campaign_steps(camp.id, steps_data, db_path=self.db_path)
+        self.assertEqual(len(saved), 5)
+        self.assertEqual(saved[4].subject, "Subj 5")
+        self.assertEqual(saved[4].delay_value, 10)
+
+    def test_duplicate_campaign_copies_email_steps(self):
+        camp = CampaignService.create_campaign(domain_name="stepcopy.io", asking_price=2000, db_path=self.db_path)
+        CampaignService.save_campaign_step(
+            camp.id,
+            step_number=1,
+            subject="Custom Initial",
+            body="Custom Initial Body",
+            db_path=self.db_path,
+        )
+        CampaignService.save_campaign_step(
+            camp.id,
+            step_number=2,
+            subject="Custom Follow-up 1",
+            body="Custom Follow-up Body",
+            delay_value=4,
+            db_path=self.db_path,
+        )
+
+        duplicated = CampaignService.duplicate_campaign(camp.id, db_path=self.db_path)
+        dup_steps = CampaignService.get_campaign_steps(duplicated.id, db_path=self.db_path)
+        self.assertEqual(len(dup_steps), 2)
+        self.assertEqual(dup_steps[0].subject, "Custom Initial")
+        self.assertEqual(dup_steps[1].subject, "Custom Follow-up 1")
+        self.assertEqual(dup_steps[1].delay_value, 4)
+
+    def test_variant_crud_and_validation(self):
+        camp = CampaignService.create_campaign(domain_name="abtest.com", asking_price=3000, db_path=self.db_path)
+        step = CampaignService.save_campaign_step(
+            camp.id,
+            step_number=1,
+            subject="Initial Subject",
+            body="Initial Body",
+            db_path=self.db_path,
+        )
+
+        variants_data = [
+            {"variant_key": "A", "subject": "Subject A", "body": "Body A", "allocation_percent": 50},
+            {"variant_key": "B", "subject": "Subject B", "body": "Body B", "allocation_percent": 50},
+        ]
+        saved = CampaignService.save_step_variants(
+            step_id=step.id,
+            variants_data=variants_data,
+            ab_testing_enabled=True,
+            ab_test_mode="Subject Only",
+            spin_text_enabled=True,
+            db_path=self.db_path,
+        )
+        self.assertEqual(len(saved), 2)
+
+        # Retrieve step and variants
+        db_step = CampaignService.get_campaign_steps(camp.id, db_path=self.db_path)[0]
+        self.assertTrue(db_step.ab_testing_enabled)
+        self.assertEqual(db_step.ab_test_mode, "Subject Only")
+        self.assertTrue(db_step.spin_text_enabled)
+
+        vars_list = CampaignService.get_step_variants(step.id, db_path=self.db_path)
+        self.assertEqual(len(vars_list), 2)
+        self.assertEqual(vars_list[0].variant_key, "A")
+        self.assertEqual(vars_list[1].variant_key, "B")
+
+    def test_variant_allocation_sum_validation(self):
+        camp = CampaignService.create_campaign(domain_name="abfail.com", asking_price=1000, db_path=self.db_path)
+        step = CampaignService.save_campaign_step(camp.id, step_number=1, db_path=self.db_path)
+
+        invalid_variants = [
+            {"variant_key": "A", "subject": "Subj A", "allocation_percent": 40},
+            {"variant_key": "B", "subject": "Subj B", "allocation_percent": 40},
+        ]
+        with self.assertRaises(ValueError):
+            CampaignService.save_step_variants(
+                step_id=step.id,
+                variants_data=invalid_variants,
+                ab_testing_enabled=True,
+                db_path=self.db_path,
+            )
+
+    def test_deterministic_lead_assignment(self):
+        camp = CampaignService.create_campaign(domain_name="stableassign.com", asking_price=2500, db_path=self.db_path)
+        lead = LeadService.create_lead(email="testlead@corp.com", db_path=self.db_path)
+        CampaignService.add_lead_to_campaign(camp.id, lead.id, db_path=self.db_path)
+
+        c_leads = CampaignService.get_campaign_leads(camp.id, db_path=self.db_path)
+        camp_lead_id = c_leads[0].id
+
+        step = CampaignService.save_campaign_step(camp.id, step_number=1, db_path=self.db_path)
+        CampaignService.save_step_variants(
+            step_id=step.id,
+            variants_data=[
+                {"variant_key": "A", "subject": "A", "allocation_percent": 50},
+                {"variant_key": "B", "subject": "B", "allocation_percent": 50},
+            ],
+            ab_testing_enabled=True,
+            db_path=self.db_path,
+        )
+
+        assigned_var1 = CampaignService.assign_lead_to_variant(camp_lead_id, step.id, db_path=self.db_path)
+        self.assertIsNotNone(assigned_var1)
+
+        # Call again -> must return identical assignment
+        assigned_var2 = CampaignService.assign_lead_to_variant(camp_lead_id, step.id, db_path=self.db_path)
+        self.assertEqual(assigned_var1.id, assigned_var2.id)
+        self.assertEqual(assigned_var1.variant_key, assigned_var2.variant_key)
+
+    def test_duplicate_campaign_copies_variants(self):
+        camp = CampaignService.create_campaign(domain_name="dupvariants.com", asking_price=5000, db_path=self.db_path)
+        step = CampaignService.save_campaign_step(camp.id, step_number=1, db_path=self.db_path)
+        CampaignService.save_step_variants(
+            step_id=step.id,
+            variants_data=[
+                {"variant_key": "A", "subject": "Orig A", "allocation_percent": 30},
+                {"variant_key": "B", "subject": "Orig B", "allocation_percent": 70},
+            ],
+            ab_testing_enabled=True,
+            ab_test_mode="Subject + Body",
+            spin_text_enabled=True,
+            db_path=self.db_path,
+        )
+
+        duplicated = CampaignService.duplicate_campaign(camp.id, db_path=self.db_path)
+        dup_steps = CampaignService.get_campaign_steps(duplicated.id, db_path=self.db_path)
+        self.assertEqual(len(dup_steps), 1)
+        self.assertTrue(dup_steps[0].ab_testing_enabled)
+        self.assertEqual(dup_steps[0].ab_test_mode, "Subject + Body")
+        self.assertTrue(dup_steps[0].spin_text_enabled)
+
+        dup_variants = CampaignService.get_step_variants(dup_steps[0].id, db_path=self.db_path)
+        self.assertEqual(len(dup_variants), 2)
+        self.assertEqual(dup_variants[0].variant_key, "A")
+        self.assertEqual(dup_variants[0].allocation_percent, 30)
+        self.assertEqual(dup_variants[1].variant_key, "B")
+        self.assertEqual(dup_variants[1].allocation_percent, 70)
+
 if __name__ == "__main__":
     unittest.main()

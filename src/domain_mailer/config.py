@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "DomainMailer"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.7.1"
 
 def get_app_data_dir() -> Path:
     """Return %LOCALAPPDATA%\\DomainMailer on Windows or fallback on other platforms."""
@@ -23,8 +23,15 @@ def get_app_data_dir() -> Path:
     app_dir.mkdir(parents=True, exist_ok=True)
     return app_dir
 
+def get_app_resource_dir() -> Path:
+    """Return base directory for application resources (assets, icons, bundled data). Handles PyInstaller frozen state."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parent.parent.parent
+
 DB_PATH = get_app_data_dir() / "domainmailer.db"
 LOG_PATH = get_app_data_dir() / "domainmailer.log"
+BACKUP_DIR = get_app_data_dir() / "backups"
 
 DEFAULT_DOMAIN_SALES_PROMPT = """You are an expert domain name broker writing personalized, high-converting cold outreach emails to prospective buyers.
 

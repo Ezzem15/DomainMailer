@@ -15,6 +15,8 @@ from domain_mailer.database.session import get_db
 KEYRING_SERVICE_NAME = f"{APP_NAME}_AI"
 KEYRING_API_KEY_ACCOUNT = "ai_api_key"
 
+_in_memory_ai_api_key = ""
+
 class SettingsService:
     @staticmethod
     def get_setting(key: str, default: str = "", db_path: str | None = None) -> str:
@@ -50,24 +52,26 @@ class SettingsService:
 
     @staticmethod
     def get_ai_api_key(db_path: str | None = None) -> str:
-        """Attempt to read from system keyring; fall back to database storage."""
+        """Attempt to read from system keyring; fall back to session in-memory storage."""
+        global _in_memory_ai_api_key
         try:
             import keyring
             key = keyring.get_password(KEYRING_SERVICE_NAME, KEYRING_API_KEY_ACCOUNT)
-            if key is not None:
+            if key is not None and key != "":
                 return key
         except Exception:
             pass
-        return SettingsService.get_setting("ai_api_key_fallback", "", db_path)
+        return _in_memory_ai_api_key
 
     @staticmethod
     def set_ai_api_key(api_key: str, db_path: str | None = None) -> None:
+        global _in_memory_ai_api_key
+        _in_memory_ai_api_key = api_key
         try:
             import keyring
             keyring.set_password(KEYRING_SERVICE_NAME, KEYRING_API_KEY_ACCOUNT, api_key)
         except Exception:
             pass
-        SettingsService.set_setting("ai_api_key_fallback", api_key, db_path)
 
     @staticmethod
     def get_prompts(db_path: str | None = None) -> dict[str, str]:

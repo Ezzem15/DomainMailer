@@ -111,14 +111,18 @@ class DashboardPage(QWidget):
         self.empty_card.hide()
         self.scroll_area.show()
 
+        campaign_ids = [c.id for c in campaigns]
+        from domain_mailer.services.campaign_execution_service import CampaignExecutionService
+        metrics_batch = CampaignExecutionService.get_all_card_metrics_batch(campaign_ids)
+
         cols = 2
         for idx, camp in enumerate(campaigns):
-            lead_count = CampaignService.get_campaign_lead_count(camp.id)
-            card = CampaignCard(camp, lead_count)
+            card = CampaignCard(camp, metrics=metrics_batch.get(camp.id))
             card.open_requested.connect(self.open_campaign_requested.emit)
             card.edit_requested.connect(self.edit_campaign_requested.emit)
             card.duplicate_requested.connect(lambda cid: (CampaignService.duplicate_campaign(cid), self.refresh_dashboard()))
             card.delete_requested.connect(self._handle_delete)
+            card.action_completed.connect(self.refresh_dashboard)
 
             row = idx // cols
             col = idx % cols

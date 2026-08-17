@@ -1,7 +1,8 @@
-"""Main Window containing sidebar navigation and stacked page views."""
+"""Main Window containing sidebar navigation, stacked page views, and lazy page instantiation."""
 
 from __future__ import annotations
-from PySide6.QtCore import Qt
+from typing import Optional
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
@@ -15,6 +16,8 @@ from domain_mailer.ui.pages.new_campaign_page import NewCampaignPage
 from domain_mailer.ui.pages.campaigns_page import CampaignsPage
 from domain_mailer.ui.pages.leads_page import LeadsPage
 from domain_mailer.ui.pages.settings_page import SettingsPage
+from domain_mailer.ui.workers.campaign_send_worker import CampaignSendWorker
+
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -22,7 +25,37 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("DomainMailer")
         self.resize(1280, 800)
         self.setMinimumSize(1100, 720)
+
+        self._dashboard_page: Optional[DashboardPage] = None
+        self._new_campaign_page: Optional[NewCampaignPage] = None
+        self._campaigns_page: Optional[CampaignsPage] = None
+        self._leads_page: Optional[LeadsPage] = None
+        self._settings_page: Optional[SettingsPage] = None
+
         self._init_ui()
+        # Non-blocking delayed start for background worker to ensure fast initial window render
+        QTimer.singleShot(100, self._init_send_worker)
+
+    def _init_send_worker(self):
+        self.send_worker = CampaignSendWorker(interval_seconds=3.0, parent=self)
+        self.send_worker.tick_completed.connect(self._on_worker_tick_completed)
+        self.send_worker.campaign_status_changed.connect(lambda cid, st: self._on_worker_tick_completed(1))
+        self.send_worker.start()
+
+    def _on_worker_tick_completed(self, count: int):
+        if count <= 0:
+            return
+        idx = self.stack.currentIndex()
+        if idx == 0 and self._dashboard_page:
+            self._dashboard_page.refresh_dashboard()
+        elif idx == 2 and self._campaigns_page:
+            self._campaigns_page.refresh_campaigns()
+
+    def closeEvent(self, event):
+        if hasattr(self, "send_worker") and self.send_worker.isRunning():
+            self.send_worker.stop()
+            self.send_worker.wait(1500)
+        super().closeEvent(event)
 
     def _init_ui(self):
         central_widget = QWidget()
@@ -40,32 +73,93 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.stack.setObjectName("ContentArea")
 
-        self.dashboard_page = DashboardPage()
-        self.new_campaign_page = NewCampaignPage()
-        self.campaigns_page = CampaignsPage()
-        self.leads_page = LeadsPage()
-        self.settings_page = SettingsPage()
+        # Create placeholder slots for indexes 0-4
+        for _ in range(5):
+            self.stack.addWidget(QWidget())
 
-        self.stack.addWidget(self.dashboard_page)      # 0
-        self.stack.addWidget(self.new_campaign_page)    # 1
-        self.stack.addWidget(self.campaigns_page)       # 2
-        self.stack.addWidget(self.leads_page)           # 3
-        self.stack.addWidget(self.settings_page)        # 4
+        # Instantly instantiate primary Dashboard page for initial display
+        self._load_dashboard_page()
 
         main_layout.addWidget(self.stack)
 
-        # Signal connections
+        # Navigation connection
         self.sidebar.page_changed.connect(self._handle_nav_change)
-        self.dashboard_page.create_campaign_requested.connect(self._start_new_campaign)
-        self.dashboard_page.edit_campaign_requested.connect(self._edit_campaign)
-        self.dashboard_page.open_campaign_requested.connect(self._edit_campaign)
 
-        self.campaigns_page.create_campaign_requested.connect(self._start_new_campaign)
-        self.campaigns_page.edit_campaign_requested.connect(self._edit_campaign)
-        self.campaigns_page.open_campaign_requested.connect(self._edit_campaign)
+    # -------------------------------------------------------------------------
+    # Lazy Page Loaders & Properties
+    # -------------------------------------------------------------------------
+    def _load_dashboard_page(self) -> DashboardPage:
+        if self._dashboard_page is None:
+            self._dashboard_page = DashboardPage()
+            old = self.stack.widget(0)
+            self.stack.removeWidget(old)
+            if old:
+                old.deleteLater()
+            self.stack.insertWidget(0, self._dashboard_page)
 
-        self.new_campaign_page.campaign_cancelled.connect(lambda: self.sidebar.set_active_page(2))
+            self._dashboard_page.create_campaign_requested.connect(self._start_new_campaign)
+            self._dashboard_page.edit_campaign_requested.connect(self._edit_campaign)
+            self._dashboard_page.open_campaign_requested.connect(self._edit_campaign)
+        return self._dashboard_page
 
+    @property
+    def dashboard_page(self) -> DashboardPage:
+        return self._load_dashboard_page()
+
+    @property
+    def new_campaign_page(self) -> NewCampaignPage:
+        if self._new_campaign_page is None:
+            self._new_campaign_page = NewCampaignPage()
+            old = self.stack.widget(1)
+            self.stack.removeWidget(old)
+            if old:
+                old.deleteLater()
+            self.stack.insertWidget(1, self._new_campaign_page)
+
+            self._new_campaign_page.campaign_cancelled.connect(lambda: self.sidebar.set_active_page(2))
+            self._new_campaign_page.campaign_saved.connect(lambda cid: self.sidebar.set_active_page(2))
+        return self._new_campaign_page
+
+    @property
+    def campaigns_page(self) -> CampaignsPage:
+        if self._campaigns_page is None:
+            self._campaigns_page = CampaignsPage()
+            old = self.stack.widget(2)
+            self.stack.removeWidget(old)
+            if old:
+                old.deleteLater()
+            self.stack.insertWidget(2, self._campaigns_page)
+
+            self._campaigns_page.create_campaign_requested.connect(self._start_new_campaign)
+            self._campaigns_page.edit_campaign_requested.connect(self._edit_campaign)
+            self._campaigns_page.open_campaign_requested.connect(self._edit_campaign)
+        return self._campaigns_page
+
+    @property
+    def leads_page(self) -> LeadsPage:
+        if self._leads_page is None:
+            self._leads_page = LeadsPage()
+            old = self.stack.widget(3)
+            self.stack.removeWidget(old)
+            if old:
+                old.deleteLater()
+            self.stack.insertWidget(3, self._leads_page)
+        return self._leads_page
+
+    @property
+    def settings_page(self) -> SettingsPage:
+        if self._settings_page is None:
+            self._settings_page = SettingsPage()
+            old = self.stack.widget(4)
+            self.stack.removeWidget(old)
+            if old:
+                old.deleteLater()
+            self.stack.insertWidget(4, self._settings_page)
+        return self._settings_page
+
+    # -------------------------------------------------------------------------
+    # Navigation & Flow Actions
+    # -------------------------------------------------------------------------
     def _start_new_campaign(self):
         self.new_campaign_page.reset_form()
         self.sidebar.set_active_page(1)
@@ -75,14 +169,22 @@ class MainWindow(QMainWindow):
         self.sidebar.set_active_page(1)
 
     def _handle_nav_change(self, index: int):
-        self.stack.setCurrentIndex(index)
         if index == 0:  # Dashboard
-            self.dashboard_page.refresh_dashboard()
+            p = self.dashboard_page
+            self.stack.setCurrentIndex(0)
+            p.refresh_dashboard()
         elif index == 1:  # New Campaign
-            pass
+            _ = self.new_campaign_page
+            self.stack.setCurrentIndex(1)
         elif index == 2:  # Campaigns page
-            self.campaigns_page.refresh_campaigns()
+            p = self.campaigns_page
+            self.stack.setCurrentIndex(2)
+            p.refresh_campaigns()
         elif index == 3:  # Leads page
-            self.leads_page.refresh_leads()
+            p = self.leads_page
+            self.stack.setCurrentIndex(3)
+            p.refresh_leads()
         elif index == 4:  # Settings page
-            self.settings_page.load_settings()
+            p = self.settings_page
+            self.stack.setCurrentIndex(4)
+            p.load_settings()
